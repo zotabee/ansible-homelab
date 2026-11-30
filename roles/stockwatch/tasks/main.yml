@@ -5,7 +5,19 @@
 # (news.csv), and alerts on price drops and new posts. From 1.4.0 the plans in
 # fast_plans (SYS-STOR-LE-1 by default) are polled on their own every
 # fast_interval seconds, with a to-the-second evidence log in <folder>/data/evidence.
+# From 1.5.0, auto_order dry or live lets it order SYS-STOR-LE-1 itself through
+# OVH's API (never paying); its latch is <folder>/data/order.lock.
 # Its report: docker exec stockwatch python /app/stockwatch.py report
+# YAML reads an unquoted off as false: both mean off.
+- name: Read Stockwatch Auto-Order Settings
+  ansible.builtin.set_fact:
+    stockwatch_auto_order: "{{ stockwatch.auto_order | default('off', true) | string | lower }}"
+    stockwatch_ovh_keys:
+      - "{{ stockwatch.ovh_application_key | default('', true) }}"
+      - "{{ stockwatch.ovh_application_secret | default('', true) }}"
+      - "{{ stockwatch.ovh_consumer_key | default('', true) }}"
+  no_log: true
+
 - name: Check Stockwatch Settings
   ansible.builtin.assert:
     that:
@@ -21,13 +33,17 @@
       - stockwatch.fast_interval | default(5) | int == 0 or stockwatch.fast_interval | default(5) | int >= 5
       - stockwatch.web_qty | default(true) is boolean
       - stockwatch.alert_unsold | default(false) is boolean
+      - stockwatch_auto_order in ['off', 'dry', 'live']
+      - stockwatch_auto_order == 'off' or stockwatch_ovh_keys | select | list | length == 3
+      - stockwatch.auto_order_max_eur | default(90, true) | string is match('^[0-9]+([.][0-9]+)?$')
       - uid | int == 1000
     fail_msg: >-
       Pin stockwatch.tag to a released version and set stockwatch.ghcr_token (read:packages)
       in settings.yml; notify_on is in, all or none, interval at least 60 seconds, alert_disks
       hdd or all, alert_min_hdd at least 1, alert_prices down, all or none, alert_news true or
       false, fast_interval a whole number, 0 (off) or at least 5 seconds, web_qty and alert_unsold
-      true or false, and uid stays 1000: the image runs as uid 1000.
+      true or false, auto_order off, dry or live (dry and live need the three ovh_ keys),
+      auto_order_max_eur a number of euros, and uid stays 1000: the image runs as uid 1000.
     quiet: true
 
 # No task recurses into the folder, so the secrets folder keeps its 0700.
@@ -68,6 +84,28 @@
   when: stockwatch.shoutrrr_url | length == 0
   register: stockwatch_url_removed
 
+# Auto-order's OVH API key, three files read through *_FILE like the URL above.
+# They are written only while auto_order is dry or live, and removed otherwise.
+- name: Write Stockwatch OVH Key
+  ansible.builtin.copy:
+    content: "{{ item.1 }}\n"
+    dest: "{{ stockwatch.folder }}/secrets/{{ item.0 }}"
+    owner: "{{ user }}"
+    group: "{{ group }}"
+    mode: "0600"
+  loop: "{{ ['ovh_application_key', 'ovh_application_secret', 'ovh_consumer_key'] | zip(stockwatch_ovh_keys) | list }}"
+  when: stockwatch_auto_order != 'off'
+  register: stockwatch_key_written
+  no_log: true
+
+- name: Remove Stockwatch OVH Key
+  ansible.builtin.file:
+    path: "{{ stockwatch.folder }}/secrets/{{ item }}"
+    state: absent
+  loop: [ovh_application_key, ovh_application_secret, ovh_consumer_key]
+  when: stockwatch_auto_order == 'off'
+  register: stockwatch_key_removed
+
 # An empty list setting is left out, not passed empty: stockwatch would read an
 # empty OVH_PLANS as no plans at all instead of its default list. A setting missing
 # from settings.yml counts as empty, since that file replaces the whole block.
@@ -87,7 +125,14 @@
                     'OVH_DCS': stockwatch.ovh_dcs | default('', true),
                     'HBD_PAGES': stockwatch.hbd_pages | default('', true)}
                    | dict2items | rejectattr('value', 'equalto', '') | items2dict)
-         | combine({'SHOUTRRR_URL_FILE': '/run/secrets/shoutrrr_url'} if stockwatch.shoutrrr_url | length > 0 else {}) }}
+         | combine({'SHOUTRRR_URL_FILE': '/run/secrets/shoutrrr_url'} if stockwatch.shoutrrr_url | length > 0 else {})
+         | combine({'AUTO_ORDER': stockwatch_auto_order,
+                    'AUTO_ORDER_UNTIL': stockwatch.auto_order_until | default('', true) | string,
+                    'AUTO_ORDER_MAX_EUR': stockwatch.auto_order_max_eur | default(90, true) | string,
+                    'OVH_APPLICATION_KEY_FILE': '/run/secrets/ovh_application_key',
+                    'OVH_APPLICATION_SECRET_FILE': '/run/secrets/ovh_application_secret',
+                    'OVH_CONSUMER_KEY_FILE': '/run/secrets/ovh_consumer_key'}
+                   if stockwatch_auto_order != 'off' else {}) }}
 
 - name: Log In to GitHub Container Registry
   community.docker.docker_login:
@@ -135,7 +180,9 @@
     restart_policy: unless-stopped
     stop_timeout: 120
     state: started
-    restart: "{{ stockwatch_url_written is changed or stockwatch_url_removed is changed }}"
+    restart: >-
+      {{ stockwatch_url_written is changed or stockwatch_url_removed is changed
+         or stockwatch_key_written is changed or stockwatch_key_removed is changed }}
     memory: 128M
     log_driver: json-file
     log_options:
