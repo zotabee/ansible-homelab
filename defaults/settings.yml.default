@@ -78,7 +78,7 @@ stockwatch:
   ghcr_token: "" # Classic token with read:packages only; set it in settings.yml
   shoutrrr_url: "" # Any Shoutrrr URL (e.g. discord://token@id); empty logs changes without notifying. Set it in settings.yml
   notify_on: in # in: only when something comes into stock; all: every change; none: never
-  interval: 300 # Seconds between main rounds; 60 during a sale, when limited editions sell out in minutes
+  interval: 300 # Seconds between main rounds, at least 60. Keep 300 during a sale too: limited editions go in fast_plans (every 5 s), and a shorter round risks OVH's 429, which pauses every OVH request, the fast lane's included
   ovh_plans: "" # Comma-separated OVH Eco plan codes; empty keeps the image's list (17 plans from 1.4.0, the new limited editions included)
   ovh_dcs: "" # Comma-separated OVH datacenters (fra,rbx,gra...); empty keeps the image's list (bhs included from 1.4.0); keep fra, gra and rbx, where priority alerts ring
   fast_plans: "" # Plans polled on their own every fast_interval seconds; empty keeps the image's 27sysstorle01-v1 (stockwatch 1.4.0+)
