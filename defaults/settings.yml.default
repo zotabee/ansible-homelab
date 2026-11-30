@@ -71,28 +71,37 @@ whalevane:
     - binance.smartmoney
     - hyperliquid.perps
     - bybit.copytrading
+# stockwatch: what each setting does is in stockwatch's README (Configuration).
+# In settings.yml, set only what you change; an empty value means the value here.
 stockwatch:
-  tag: latest # Pin a release (e.g. "1.0.0") in settings.yml: the role refuses latest
+  tag: latest
   folder: /opt/stockwatch
   ghcr_user: zotabee
-  ghcr_token: "" # Classic token with read:packages only; set it in settings.yml
-  shoutrrr_url: "" # Any Shoutrrr URL (e.g. discord://token@id); empty logs changes without notifying. Set it in settings.yml
-  notify_on: in # in: only when something comes into stock; all: every change; none: never
-  interval: 300 # Seconds between main rounds, at least 60. Keep 300 during a sale too: limited editions go in fast_plans (every 5 s), and a shorter round risks OVH's 429, which pauses every OVH request, the fast lane's included
-  ovh_plans: "" # Comma-separated OVH Eco plan codes; empty keeps the image's list (17 plans from 1.4.0, the new limited editions included)
-  ovh_dcs: "" # Comma-separated OVH datacenters (fra,rbx,gra...); empty keeps the image's list (bhs included from 1.4.0); keep fra, gra and rbx, where priority alerts ring
-  fast_plans: "" # Plans polled on their own every fast_interval seconds; empty keeps the image's 27sysstorle01-v1 (stockwatch 1.4.0+)
-  fast_interval: 5 # Seconds between fast-lane polls, at least 5; 0 turns the fast lane off (stockwatch 1.4.0+)
-  web_qty: true # Record what OVH's website quantity check says for the fast plans, in the evidence log; never alerts (stockwatch 1.4.0+)
-  alert_unsold: false # true also alerts on configurations OVH's eco catalog doesn't sell, like KS-LE-3 64 GB (stockwatch 1.4.0+)
-  hbd_pages: "" # Comma-separated Hosting By Design store URLs; empty keeps the image's three pages
-  alert_disks: hdd # hdd: only boxes with hard disks alert, hybrids included; all: every box (stockwatch 1.2.0+; everything is logged either way)
-  alert_min_hdd: 1 # With alert_disks hdd, the fewest hard disks a box needs to alert, e.g. 4
-  alert_prices: down # Hosting By Design list prices: down alerts on a monthly price drop; all: every change; none: never (stockwatch 1.3.0+)
-  alert_news: true # Alert on each new Hosting By Design news post, where sales are announced; false stops reading the feed (stockwatch 1.3.0+)
-  auto_order: "off" # Auto-order (stockwatch 1.5.0+): off; dry (up to OVH's price preview, never orders); live (orders SYS-STOR-LE-1 in fra/gra/rbx, 56 TB else 48 TB, and sends the payment link: it never pays)
-  auto_order_until: "" # Optional: when auto-order stops, an ISO time with its offset, e.g. "2026-12-01T14:00+01:00"; empty: no end (until auto_order is off or its one order is placed)
-  auto_order_max_eur: 90 # The most the first payment may cost, VAT included, on OVH's checkout preview
-  ovh_application_key: "" # OVH API key for auto-order, from the createToken link in stockwatch's README (validity Unlimited, Restricted IPs = this server's IPv4/32); set the three in settings.yml
+  ghcr_token: "" # read:packages token
+  shoutrrr_url: "" # Empty: log only
+  notify_on: in # in, all or none
+  interval: 300 # Main round, seconds
+  fast_plans: 27sysstorle01-v1 # Checked every fast_interval
+  fast_interval: 5 # Seconds; 0: off
+  priority: 27sysstorle01-v1,24sysstor01-v3 # Plans that ring
+  priority_dcs: fra,gra,rbx,sbg # Datacenters that ring
+  alert_list: "ovh:24sys01-v1:ram-32g:softraid-2x4000sa,hbd:92,hbd:94,hbd:93,hbd:95,hbd:96,hbd:207,hbd:196,hbd:148,hbd:174,hbd:125,
+    hbd:184,hbd:185,hbd:175,hbd:140,hbd:158,hbd:199" # Others that alert, silently
+  alert_max_chf: 120 # Monthly, VAT incl.; 0: no cap
+  alert_disks: hdd # hdd or all
+  alert_min_hdd: 1 # Fewest hard disks
+  alert_unsold: false # Configurations OVH doesn't sell
+  alert_prices: down # HBD prices: down, all or none
+  alert_news: true # HBD news posts
+  ovh_subsidiary: FR # OVH account's country
+  ovh_shop: fr # Order links' shop: fr, de or en
+  web_qty: true # Website quantity check
+  auto_order: "off" # off, dry or live
+  auto_order_until: "" # Optional end, with its offset
+  auto_order_max_eur: 90 # First payment cap, VAT incl.
+  auto_order_plans: 27sysstorle01-v1 # Plans it buys, preferred first
+  auto_order_sizes: 56,48 # TB, preferred first; or any
+  auto_order_dcs: fra,gra,rbx,sbg # Datacenters, preferred first
+  ovh_application_key: "" # OVH API key (README: Auto-order)
   ovh_application_secret: ""
   ovh_consumer_key: ""

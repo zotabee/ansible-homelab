@@ -8,14 +8,29 @@
 # From 1.5.0, auto_order dry or live lets it order SYS-STOR-LE-1 itself through
 # OVH's API (never paying); its latch is <folder>/data/order.lock.
 # Its report: docker exec stockwatch python /app/stockwatch.py report
+# From 1.5.2 the image has no default for the settings that are choices (what rings and
+# where, what auto-order buys, the alert filters, the shop): settings.yml.default holds
+# them, settings.yml only what it changes; an empty value there means the default.
+- name: Read Stockwatch Defaults
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/defaults/settings.yml.default"
+    name: stockwatch_defaults
+
+- name: Merge Stockwatch Settings
+  ansible.builtin.set_fact:
+    stockwatch: >-
+      {{ stockwatch_defaults.stockwatch
+         | combine(stockwatch | dict2items | rejectattr('value', 'none') | rejectattr('value', 'equalto', '') | items2dict) }}
+  no_log: true
+
 # YAML reads an unquoted off as false: both mean off.
 - name: Read Stockwatch Auto-Order Settings
   ansible.builtin.set_fact:
-    stockwatch_auto_order: "{{ stockwatch.auto_order | default('off', true) | string | lower }}"
+    stockwatch_auto_order: "{{ stockwatch.auto_order | string | lower }}"
     stockwatch_ovh_keys:
-      - "{{ stockwatch.ovh_application_key | default('', true) }}"
-      - "{{ stockwatch.ovh_application_secret | default('', true) }}"
-      - "{{ stockwatch.ovh_consumer_key | default('', true) }}"
+      - "{{ stockwatch.ovh_application_key }}"
+      - "{{ stockwatch.ovh_application_secret }}"
+      - "{{ stockwatch.ovh_consumer_key }}"
   no_log: true
 
 - name: Check Stockwatch Settings
@@ -25,17 +40,17 @@
       - stockwatch.ghcr_token | length > 0
       - stockwatch.notify_on | string in ["in", "all", "none"]
       - stockwatch.interval | int >= 60
-      - stockwatch.alert_disks | default('hdd', true) in ["hdd", "all"]
-      - stockwatch.alert_min_hdd | default(1, true) | int >= 1
-      - stockwatch.alert_prices | default('down', true) in ["down", "all", "none"]
-      - stockwatch.alert_news | default(true) is boolean
-      - stockwatch.fast_interval | default(5) | string is match('^[0-9]+$')
-      - stockwatch.fast_interval | default(5) | int == 0 or stockwatch.fast_interval | default(5) | int >= 5
-      - stockwatch.web_qty | default(true) is boolean
-      - stockwatch.alert_unsold | default(false) is boolean
+      - stockwatch.alert_disks in ["hdd", "all"]
+      - stockwatch.alert_min_hdd | int >= 1
+      - stockwatch.alert_prices in ["down", "all", "none"]
+      - stockwatch.alert_news is boolean
+      - stockwatch.fast_interval | string is match('^[0-9]+$')
+      - stockwatch.fast_interval | int == 0 or stockwatch.fast_interval | int >= 5
+      - stockwatch.web_qty is boolean
+      - stockwatch.alert_unsold is boolean
       - stockwatch_auto_order in ['off', 'dry', 'live']
       - stockwatch_auto_order == 'off' or stockwatch_ovh_keys | select | list | length == 3
-      - stockwatch.auto_order_max_eur | default(90, true) | string is match('^[0-9]+([.][0-9]+)?$')
+      - stockwatch.auto_order_max_eur | string is match('^[0-9]+([.][0-9]+)?$')
       - uid | int == 1000
     fail_msg: >-
       Pin stockwatch.tag to a released version and set stockwatch.ghcr_token (read:packages)
@@ -106,29 +121,26 @@
   when: stockwatch_auto_order == 'off'
   register: stockwatch_key_removed
 
-# An empty list setting is left out, not passed empty: stockwatch would read an
-# empty OVH_PLANS as no plans at all instead of its default list. A setting missing
-# from settings.yml counts as empty, since that file replaces the whole block.
+# Every choice is passed (Merge Stockwatch Settings filled in the defaults). The lists of
+# what exists (plans, datacenters, HBD pages) are stockwatch's own: not passed.
 - name: Build Stockwatch Environment
   ansible.builtin.set_fact:
     stockwatch_env: >-
       {{ {'TZ': tz, 'INTERVAL': stockwatch.interval | string, 'NOTIFY_ON': stockwatch.notify_on | string,
-          'ALERT_DISKS': stockwatch.alert_disks | default('hdd', true) | string,
-          'ALERT_MIN_HDD': stockwatch.alert_min_hdd | default(1, true) | string,
-          'ALERT_PRICES': stockwatch.alert_prices | default('down', true) | string,
-          'ALERT_NEWS': 'yes' if stockwatch.alert_news | default(true) else 'no',
-          'FAST_INTERVAL': stockwatch.fast_interval | default(5) | int | string,
-          'WEB_QTY': 'yes' if stockwatch.web_qty | default(true) else 'no',
-          'ALERT_UNSOLD': 'yes' if stockwatch.alert_unsold | default(false) else 'no'}
-         | combine({'OVH_PLANS': stockwatch.ovh_plans | default('', true),
-                    'FAST_PLANS': stockwatch.fast_plans | default('', true),
-                    'OVH_DCS': stockwatch.ovh_dcs | default('', true),
-                    'HBD_PAGES': stockwatch.hbd_pages | default('', true)}
-                   | dict2items | rejectattr('value', 'equalto', '') | items2dict)
+          'FAST_PLANS': stockwatch.fast_plans | string, 'FAST_INTERVAL': stockwatch.fast_interval | int | string,
+          'PRIORITY': stockwatch.priority | string, 'PRIORITY_DCS': stockwatch.priority_dcs | string,
+          'ALERT_LIST': stockwatch.alert_list | string, 'ALERT_MAX_CHF': stockwatch.alert_max_chf | string,
+          'ALERT_DISKS': stockwatch.alert_disks | string, 'ALERT_MIN_HDD': stockwatch.alert_min_hdd | string,
+          'ALERT_UNSOLD': 'yes' if stockwatch.alert_unsold else 'no',
+          'ALERT_PRICES': stockwatch.alert_prices | string, 'ALERT_NEWS': 'yes' if stockwatch.alert_news else 'no',
+          'OVH_SUBSIDIARY': stockwatch.ovh_subsidiary | string, 'OVH_SHOP': stockwatch.ovh_shop | string,
+          'WEB_QTY': 'yes' if stockwatch.web_qty else 'no',
+          'AUTO_ORDER_PLANS': stockwatch.auto_order_plans | string, 'AUTO_ORDER_SIZES': stockwatch.auto_order_sizes | string,
+          'AUTO_ORDER_DCS': stockwatch.auto_order_dcs | string}
          | combine({'SHOUTRRR_URL_FILE': '/run/secrets/shoutrrr_url'} if stockwatch.shoutrrr_url | length > 0 else {})
          | combine({'AUTO_ORDER': stockwatch_auto_order,
-                    'AUTO_ORDER_UNTIL': stockwatch.auto_order_until | default('', true) | string,
-                    'AUTO_ORDER_MAX_EUR': stockwatch.auto_order_max_eur | default(90, true) | string,
+                    'AUTO_ORDER_UNTIL': stockwatch.auto_order_until | string,
+                    'AUTO_ORDER_MAX_EUR': stockwatch.auto_order_max_eur | string,
                     'OVH_APPLICATION_KEY_FILE': '/run/secrets/ovh_application_key',
                     'OVH_APPLICATION_SECRET_FILE': '/run/secrets/ovh_application_secret',
                     'OVH_CONSUMER_KEY_FILE': '/run/secrets/ovh_consumer_key'}
