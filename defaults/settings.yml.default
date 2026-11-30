@@ -90,3 +90,9 @@ stockwatch:
   alert_min_hdd: 1 # With alert_disks hdd, the fewest hard disks a box needs to alert, e.g. 4
   alert_prices: down # Hosting By Design list prices: down alerts on a monthly price drop; all: every change; none: never (stockwatch 1.3.0+)
   alert_news: true # Alert on each new Hosting By Design news post, where sales are announced; false stops reading the feed (stockwatch 1.3.0+)
+  auto_order: "off" # Auto-order (stockwatch 1.5.0+): off; dry (up to OVH's price preview, never orders); live (orders SYS-STOR-LE-1 in fra/gra/rbx, 56 TB else 48 TB, and sends the payment link: it never pays)
+  auto_order_until: "" # Optional: when auto-order stops, an ISO time with its offset, e.g. "2026-12-01T14:00+01:00"; empty: no end (until auto_order is off or its one order is placed)
+  auto_order_max_eur: 90 # The most the first payment may cost, VAT included, on OVH's checkout preview
+  ovh_application_key: "" # OVH API key for auto-order, from the createToken link in stockwatch's README (validity Unlimited, Restricted IPs = this server's IPv4/32); set the three in settings.yml
+  ovh_application_secret: ""
+  ovh_consumer_key: ""
