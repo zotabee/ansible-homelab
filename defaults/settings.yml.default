@@ -76,7 +76,7 @@ whalevane:
 stockwatch:
   tag: latest
   folder: /opt/stockwatch
-  ghcr_user: zotabee
+  ghcr_user: "" # GitHub account of ghcr_token
   ghcr_token: "" # read:packages token
   shoutrrr_url: "" # Empty: log only
   notify_on: in # in, all or none

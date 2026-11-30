@@ -37,6 +37,7 @@
   ansible.builtin.assert:
     that:
       - stockwatch.tag | string != "latest"
+      - stockwatch.ghcr_user | length > 0
       - stockwatch.ghcr_token | length > 0
       - stockwatch.notify_on | string in ["in", "all", "none"]
       - stockwatch.interval | int >= 60
@@ -53,8 +54,8 @@
       - stockwatch.auto_order_max_eur | string is match('^[0-9]+([.][0-9]+)?$')
       - uid | int == 1000
     fail_msg: >-
-      Pin stockwatch.tag to a released version and set stockwatch.ghcr_token (read:packages)
-      in settings.yml; notify_on is in, all or none, interval at least 60 seconds, alert_disks
+      Pin stockwatch.tag to a released version and set stockwatch.ghcr_user and ghcr_token
+      (read:packages) in settings.yml; notify_on is in, all or none, interval at least 60 seconds, alert_disks
       hdd or all, alert_min_hdd at least 1, alert_prices down, all or none, alert_news true or
       false, fast_interval a whole number, 0 (off) or at least 5 seconds, web_qty and alert_unsold
       true or false, auto_order off, dry or live (dry and live need the three ovh_ keys),
