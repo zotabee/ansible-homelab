@@ -78,9 +78,13 @@ stockwatch:
   ghcr_token: "" # Classic token with read:packages only; set it in settings.yml
   shoutrrr_url: "" # Any Shoutrrr URL (e.g. discord://token@id); empty logs changes without notifying. Set it in settings.yml
   notify_on: in # in: only when something comes into stock; all: every change; none: never
-  interval: 300 # Seconds between polls; 60 during a sale, when limited editions sell out in minutes
-  ovh_plans: "" # Comma-separated OVH Eco plan codes; empty keeps the image's list
-  ovh_dcs: "" # Comma-separated OVH datacenters (fra,rbx,gra...); empty keeps the image's list
+  interval: 300 # Seconds between main rounds; 60 during a sale, when limited editions sell out in minutes
+  ovh_plans: "" # Comma-separated OVH Eco plan codes; empty keeps the image's list (17 plans from 1.4.0, the new limited editions included)
+  ovh_dcs: "" # Comma-separated OVH datacenters (fra,rbx,gra...); empty keeps the image's list (bhs included from 1.4.0); keep fra, gra and rbx, where priority alerts ring
+  fast_plans: "" # Plans polled on their own every fast_interval seconds; empty keeps the image's 27sysstorle01-v1 (stockwatch 1.4.0+)
+  fast_interval: 5 # Seconds between fast-lane polls, at least 5; 0 turns the fast lane off (stockwatch 1.4.0+)
+  web_qty: true # Record what OVH's website quantity check says for the fast plans, in the evidence log; never alerts (stockwatch 1.4.0+)
+  alert_unsold: false # true also alerts on configurations OVH's eco catalog doesn't sell, like KS-LE-3 64 GB (stockwatch 1.4.0+)
   hbd_pages: "" # Comma-separated Hosting By Design store URLs; empty keeps the image's three pages
   alert_disks: hdd # hdd: only boxes with hard disks alert, hybrids included; all: every box (stockwatch 1.2.0+; everything is logged either way)
   alert_min_hdd: 1 # With alert_disks hdd, the fewest hard disks a box needs to alert, e.g. 4

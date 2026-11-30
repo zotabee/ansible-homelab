@@ -2,7 +2,9 @@
 # stockwatch logs OVH Eco and Hosting By Design dedicated-server stock changes
 # to <folder>/data/events.csv and sends a Shoutrrr notification on a restock.
 # From 1.3.0 it also logs Hosting By Design prices (prices.csv) and news posts
-# (news.csv), and alerts on price drops and new posts.
+# (news.csv), and alerts on price drops and new posts. From 1.4.0 the plans in
+# fast_plans (SYS-STOR-LE-1 by default) are polled on their own every
+# fast_interval seconds, with a to-the-second evidence log in <folder>/data/evidence.
 # Its report: docker exec stockwatch python /app/stockwatch.py report
 - name: Check Stockwatch Settings
   ansible.builtin.assert:
@@ -15,12 +17,17 @@
       - stockwatch.alert_min_hdd | default(1, true) | int >= 1
       - stockwatch.alert_prices | default('down', true) in ["down", "all", "none"]
       - stockwatch.alert_news | default(true) is boolean
+      - stockwatch.fast_interval | default(5) | string is match('^[0-9]+$')
+      - stockwatch.fast_interval | default(5) | int == 0 or stockwatch.fast_interval | default(5) | int >= 5
+      - stockwatch.web_qty | default(true) is boolean
+      - stockwatch.alert_unsold | default(false) is boolean
       - uid | int == 1000
     fail_msg: >-
       Pin stockwatch.tag to a released version and set stockwatch.ghcr_token (read:packages)
       in settings.yml; notify_on is in, all or none, interval at least 60 seconds, alert_disks
       hdd or all, alert_min_hdd at least 1, alert_prices down, all or none, alert_news true or
-      false, and uid stays 1000: the image runs as uid 1000.
+      false, fast_interval a whole number, 0 (off) or at least 5 seconds, web_qty and alert_unsold
+      true or false, and uid stays 1000: the image runs as uid 1000.
     quiet: true
 
 # No task recurses into the folder, so the secrets folder keeps its 0700.
@@ -71,8 +78,12 @@
           'ALERT_DISKS': stockwatch.alert_disks | default('hdd', true) | string,
           'ALERT_MIN_HDD': stockwatch.alert_min_hdd | default(1, true) | string,
           'ALERT_PRICES': stockwatch.alert_prices | default('down', true) | string,
-          'ALERT_NEWS': 'yes' if stockwatch.alert_news | default(true) else 'no'}
+          'ALERT_NEWS': 'yes' if stockwatch.alert_news | default(true) else 'no',
+          'FAST_INTERVAL': stockwatch.fast_interval | default(5) | int | string,
+          'WEB_QTY': 'yes' if stockwatch.web_qty | default(true) else 'no',
+          'ALERT_UNSOLD': 'yes' if stockwatch.alert_unsold | default(false) else 'no'}
          | combine({'OVH_PLANS': stockwatch.ovh_plans | default('', true),
+                    'FAST_PLANS': stockwatch.fast_plans | default('', true),
                     'OVH_DCS': stockwatch.ovh_dcs | default('', true),
                     'HBD_PAGES': stockwatch.hbd_pages | default('', true)}
                    | dict2items | rejectattr('value', 'equalto', '') | items2dict)
@@ -113,13 +124,16 @@
         quiet: true
 
 # Pinned image, excluded from Watchtower, rotated logs. The log holds only the
-# start, fetch errors and a count per round with changes; events.csv in data/
-# is the record that matters.
+# start, fetch errors, notifications sent and a count per round with changes;
+# events.csv and evidence/ in data/ are the record that matters. On SIGTERM
+# stockwatch finishes its current request (up to 30 s) and alert (up to 25 s
+# each), so it gets 2 minutes before Docker kills it.
 - name: Create Stockwatch Docker Container
   community.docker.docker_container:
     name: stockwatch
     image: "ghcr.io/zotabee/stockwatch:{{ stockwatch.tag }}"
     restart_policy: unless-stopped
+    stop_timeout: 120
     state: started
     restart: "{{ stockwatch_url_written is changed or stockwatch_url_removed is changed }}"
     memory: 128M
