@@ -4,6 +4,9 @@ Ansible playbooks for managing my homelab
 ## Required base project
 Companion project of [Pro-Tweaker/SEEDbox](https://github.com/Pro-Tweaker/SEEDbox/)
 
+## Check a new server first
+Before running the playbooks on a freshly delivered server, check its hardware with the wiki's [server quick check](https://github.com/zotabee/ansible-homelab/wiki/Server-Quick-Check) (minutes) or the [full acceptance procedure](https://github.com/zotabee/ansible-homelab/wiki/Server-Full-Acceptance) (hours to days).
+
 ## Getting Started (Debian distrib)
 
 Install git, python, pip, ansible, ansible-lint and yamllint:
