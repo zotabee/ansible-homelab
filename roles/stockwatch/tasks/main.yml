@@ -6,7 +6,9 @@
 # fast_plans (SYS-STOR-LE-1 by default) are polled on their own every
 # fast_interval seconds, with a to-the-second evidence log in <folder>/data/evidence.
 # From 1.5.0, auto_order dry or live lets it order SYS-STOR-LE-1 itself through
-# OVH's API (never paying); its latch is <folder>/data/order.lock.
+# OVH's API (never paying); its latch is <folder>/data/order.lock. From 1.5.6,
+# auto_pay shadow says after each order whether it would pay it (still never paying).
+# hbd probe asks Hosting By Design for one page a day only, hbd off for nothing.
 # Its report: docker exec stockwatch python /app/stockwatch.py report
 # From 1.5.2 the image has no default for the settings that are choices (what rings and
 # where, what auto-order buys, the alert filters, the shop): settings.yml.default holds
@@ -23,10 +25,17 @@
          | combine(stockwatch | dict2items | rejectattr('value', 'none') | rejectattr('value', 'equalto', '') | items2dict) }}
   no_log: true
 
-# YAML reads an unquoted off as false: both mean off.
+# YAML reads an unquoted off as false (and on as true): both mean off (on).
 - name: Read Stockwatch Auto-Order Settings
   ansible.builtin.set_fact:
     stockwatch_auto_order: "{{ stockwatch.auto_order | string | lower }}"
+    stockwatch_hbd: >-
+      {{ 'on' if stockwatch.hbd is sameas true else 'off' if stockwatch.hbd is sameas false
+         else stockwatch.hbd | string | lower }}
+    stockwatch_auto_pay: "{{ 'off' if stockwatch.auto_pay is sameas false else stockwatch.auto_pay | string | lower }}"
+    stockwatch_auto_pay_methods: >-
+      {{ stockwatch.auto_pay_methods if stockwatch.auto_pay_methods is string
+         else stockwatch.auto_pay_methods | map('string') | join(',') }}
     stockwatch_ovh_keys:
       - "{{ stockwatch.ovh_application_key }}"
       - "{{ stockwatch.ovh_application_secret }}"
@@ -45,6 +54,7 @@
       - stockwatch.alert_min_hdd | int >= 1
       - stockwatch.alert_prices in ["down", "all", "none"]
       - stockwatch.alert_news is boolean
+      - stockwatch_hbd in ['on', 'probe', 'off']
       - stockwatch.fast_interval | string is match('^[0-9]+$')
       - stockwatch.fast_interval | int == 0 or stockwatch.fast_interval | int >= 5
       - stockwatch.web_qty is boolean
@@ -52,14 +62,17 @@
       - stockwatch_auto_order in ['off', 'dry', 'live']
       - stockwatch_auto_order == 'off' or stockwatch_ovh_keys | select | list | length == 3
       - stockwatch.auto_order_max_eur | string is match('^[0-9]+([.][0-9]+)?$')
+      - stockwatch_auto_pay in ['off', 'shadow', 'live']
+      - stockwatch_auto_pay == 'off' or stockwatch_auto_order == 'live'
       - uid | int == 1000
     fail_msg: >-
       Pin stockwatch.tag to a released version and set stockwatch.ghcr_user and ghcr_token
       (read:packages) in settings.yml; notify_on is in, all or none, interval at least 60 seconds, alert_disks
       hdd or all, alert_min_hdd at least 1, alert_prices down, all or none, alert_news true or
-      false, fast_interval a whole number, 0 (off) or at least 5 seconds, web_qty and alert_unsold
+      false, hbd on, probe or off, fast_interval a whole number, 0 (off) or at least 5 seconds, web_qty and alert_unsold
       true or false, auto_order off, dry or live (dry and live need the three ovh_ keys),
-      auto_order_max_eur a number of euros, and uid stays 1000: the image runs as uid 1000.
+      auto_order_max_eur a number of euros, auto_pay off, shadow or live (shadow and live need auto_order
+      live; stockwatch refuses live before 1.6.0), and uid stays 1000: the image runs as uid 1000.
     quiet: true
 
 # No task recurses into the folder, so the secrets folder keeps its 0700.
@@ -134,6 +147,7 @@
           'ALERT_DISKS': stockwatch.alert_disks | string, 'ALERT_MIN_HDD': stockwatch.alert_min_hdd | string,
           'ALERT_UNSOLD': 'yes' if stockwatch.alert_unsold else 'no',
           'ALERT_PRICES': stockwatch.alert_prices | string, 'ALERT_NEWS': 'yes' if stockwatch.alert_news else 'no',
+          'HBD': stockwatch_hbd,
           'OVH_SUBSIDIARY': stockwatch.ovh_subsidiary | string, 'OVH_SHOP': stockwatch.ovh_shop | string,
           'WEB_QTY': 'yes' if stockwatch.web_qty else 'no',
           'AUTO_ORDER_PLANS': stockwatch.auto_order_plans | string, 'AUTO_ORDER_SIZES': stockwatch.auto_order_sizes | string,
@@ -142,6 +156,8 @@
          | combine({'AUTO_ORDER': stockwatch_auto_order,
                     'AUTO_ORDER_UNTIL': stockwatch.auto_order_until | string,
                     'AUTO_ORDER_MAX_EUR': stockwatch.auto_order_max_eur | string,
+                    'AUTO_PAY': stockwatch_auto_pay,
+                    'AUTO_PAY_METHODS': stockwatch_auto_pay_methods,
                     'OVH_APPLICATION_KEY_FILE': '/run/secrets/ovh_application_key',
                     'OVH_APPLICATION_SECRET_FILE': '/run/secrets/ovh_application_secret',
                     'OVH_CONSUMER_KEY_FILE': '/run/secrets/ovh_consumer_key'}
