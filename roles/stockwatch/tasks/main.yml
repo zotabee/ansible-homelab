@@ -6,8 +6,9 @@
 # fast_plans (SYS-STOR-LE-1 by default) are polled on their own every
 # fast_interval seconds, with a to-the-second evidence log in <folder>/data/evidence.
 # From 1.5.0, auto_order dry or live lets it order SYS-STOR-LE-1 itself through
-# OVH's API (never paying); its latch is <folder>/data/order.lock. From 1.5.6,
-# auto_pay shadow says after each order whether it would pay it (still never paying).
+# OVH's API; its latch is <folder>/data/order.lock. It pays nothing unless auto_pay is
+# live (from 1.6.0): then it pays each order it places, once, from auto_pay_methods; that
+# latch is <folder>/data/pay.lock. auto_pay shadow only says whether it would pay.
 # hbd probe asks Hosting By Design for one page a day only, hbd off for nothing.
 # Its report: docker exec stockwatch python /app/stockwatch.py report
 # From 1.5.2 the image has no default for the settings that are choices (what rings and
@@ -64,6 +65,8 @@
       - stockwatch.auto_order_max_eur | string is match('^[0-9]+([.][0-9]+)?$')
       - stockwatch_auto_pay in ['off', 'shadow', 'live']
       - stockwatch_auto_pay == 'off' or stockwatch_auto_order == 'live'
+      - stockwatch_auto_pay != 'live' or stockwatch_auto_pay_methods | length > 0
+      - stockwatch_auto_pay_methods is match('^((prepaid|card:[1-9][0-9]{0,17})( *, *(prepaid|card:[1-9][0-9]{0,17}))*)?$')
       - uid | int == 1000
     fail_msg: >-
       Pin stockwatch.tag to a released version and set stockwatch.ghcr_user and ghcr_token
@@ -72,7 +75,7 @@
       false, hbd on, probe or off, fast_interval a whole number, 0 (off) or at least 5 seconds, web_qty and alert_unsold
       true or false, auto_order off, dry or live (dry and live need the three ovh_ keys),
       auto_order_max_eur a number of euros, auto_pay off, shadow or live (shadow and live need auto_order
-      live; stockwatch refuses live before 1.6.0), and uid stays 1000: the image runs as uid 1000.
+      live, live a payment method), auto_pay_methods a list of prepaid and "card:<id>", and uid stays 1000: the image runs as uid 1000.
     quiet: true
 
 # No task recurses into the folder, so the secrets folder keeps its 0700.

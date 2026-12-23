@@ -103,8 +103,8 @@ stockwatch:
   auto_order_plans: 27sysstorle01-v1 # Plans it buys, preferred first
   auto_order_sizes: 56,48 # TB, preferred first; or any
   auto_order_dcs: fra,gra,rbx,sbg # Datacenters, preferred first
-  auto_pay: "off" # off or shadow (needs auto_order live); never pays before 1.6.0
-  auto_pay_methods: [] # Payment methods, preferred first: prepaid
+  auto_pay: "off" # off, shadow (says if it would pay) or live (pays); needs auto_order live
+  auto_pay_methods: [] # Preferred first: prepaid, "card:<id>"
   ovh_application_key: "" # OVH API key (README: Auto-order)
   ovh_application_secret: ""
   ovh_consumer_key: ""
